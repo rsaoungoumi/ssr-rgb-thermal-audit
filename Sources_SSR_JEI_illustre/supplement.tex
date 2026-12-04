@@ -1,0 +1,72 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,booktabs,tabularx,graphicx}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\thetable}{S\arabic{table}}
+\setlength{\emergencystretch}{2em}
+\title{Supplementary material\\RGB--thermal image fusion in a public maize dataset: an audit of acquisition confounding}
+\author{Rodrigue Saoungoumi Sourpele and coauthors}
+\date{}
+\begin{document}\maketitle
+\section{Scope and provenance}
+This supplement documents the same original FLIR subset and saved predictions as the main manuscript. The reference experiment comprises 17 model/input configurations, two protocols, five folds, and 633 pairs: 21,522 held-out prediction rows and 170 fold-metric rows. The three classifier families comprise nine principal RGB/IR/fusion combinations across SVM, RF, and CNN; the full experiment also contains four SVM spatial controls, three feature-selection/projection controls, and a date-only baseline. Every configuration predicts every pair once per protocol.
+
+The additional spatial audit comprises 18 SVM input configurations and 90 fits. The raw comparison comprises five inputs and 25 fits on a matched 632-pair subset. These fits were executed for the preceding audit revision, with environment details retained in the package. The present journal retargeting changes exposition and presentation, not their numerical outputs. No new CNN, pretrained architecture, repeated-seed experiment, or field measurement is claimed.
+
+\section{Complete reference metrics}
+Table~\ref{tab:allmetrics} includes all configurations from the saved reference CSV. Random splitting uses pair-level stratification; grouped splitting uses five-minute time groups. An F1 decline under grouping can indicate sensitivity to partition composition, but a stable or increased score does not establish a date-independent contrast. Both protocols retain the same class--date support. AP denotes average precision. The four older SVM spatial controls use regions from already resized images and must not be confused with the original-resolution masks in the main text.
+\begin{table}[htbp]\centering\small
+\caption{All configurations from the reference execution. Values are arithmetic means over five folds.}\label{tab:allmetrics}
+\input{tables/all_metrics.tex}
+\end{table}
+The ANOVA control retains 75\% of descriptors based on training-fold class discrimination. The PCA control retains at least 95\% of training-fold variance. Both transformations are learned within each training fold; their combination is sequential. A high nominal ANOVA statistic is not interpreted as a physiological significance test. The RF and SVM hyperparameters are held fixed. These controls investigate representation sensitivity rather than optimize a final deployment model.
+
+\section{Block composition and per-date errors}
+Table~\ref{tab:blocks} gives test images per date and fold. The positive date contributes 68, 59, 60, 68, and 70 test images, whereas negative-date contributions vary more strongly. Consequently, equal-fold and pooled F1 need not agree. There are 39 groups, but the lack of plant identifiers prevents treating them as 39 verified independent biological units.
+\begin{table}[htbp]\centering\small
+\caption{Fixed grouped-fold composition, in fold order 0 to 4.}\label{tab:blocks}
+\input{tables/blocks.tex}
+\end{table}
+\begin{table}[htbp]\centering\small
+\caption{Grouped held-out errors by acquisition date. Positive-date errors are FN; negative-date errors are FP.}\label{tab:dayerrors}
+\input{tables/day_errors.tex}
+\end{table}
+For the infrared CNN, the negative-date FP rates are $65/163=39.9\%$ on 9 November and $32/145=22.1\%$ on 11 November. Fusion gives $55/163=33.7\%$ and $40/145=27.6\%$. These rates describe a combination of date and class-specific behavior, not a date effect separated from biology. One cannot estimate a binary within-date AUC on a date containing only one label.
+
+\section{Sensitivity to the negative reference date}
+Table~\ref{tab:dateauc} compares the positive date against each negative date separately using the reference fold-specific fitted models and their held-out scores. The infrared CNN reaches mean AUC 0.764 against 9 November and 0.862 against 11 November. The fusion CNN reaches 0.819 and 0.898. These are two different binary mixtures of recorded date--class distributions; their difference does not identify a physiological mechanism. They illustrate sensitivity to which recorded negative session is used as the reference.
+\begin{table}[htbp]\centering\small
+\caption{Mean within-fold AUC for the positive date contrasted separately against each negative date.}\label{tab:dateauc}
+\input{tables/date_auc.tex}
+\end{table}
+
+\section{Exploratory paired tests}
+For each pair of predictors, let $b$ be the number of reference errors corrected by fusion and $c$ the reverse. The exact two-sided McNemar value is the two-sided binomial-tail probability for a binomial variable with $b+c$ trials and success probability $1/2$. If there are no discordant correctness outcomes, $p=1$. Holm adjustment is applied to the six reference comparisons, sorting their raw values and taking the cumulative maximum of the remaining-family-size products, bounded by one.
+
+This image-level test assumes an independence structure not established for these observations. Holm adjustment controls multiplicity only under valid individual-test assumptions; it does not repair dependence or acquisition confounding. Table~\ref{tab:tests} is retained for transparency and comparison with the effect-size analysis, not as confirmatory evidence of generalization. The bootstrap intervals in the main paper instead resample groups but remain conditional on fixed predictions and observed dates. Neither procedure estimates full repeated-training or external-domain uncertainty.
+\begin{table}[htbp]\centering\small
+\caption{Image-level paired diagnostics, with Holm adjustment across six comparisons.}\label{tab:tests}
+\input{tables/tests.tex}
+\end{table}
+
+\section{Input transforms, raw decoding, and numerical records}
+The masks are uniform coordinate rules without class-dependent positioning. Their conservative coverage removes scene pixels as well as annotations. Filling with zero can alter global extrema and local differences; central cropping changes the effective field of view. The peripheral-only control is therefore a test of regional sufficiency, not text recognition. A fixed-model occlusion or attribution experiment would address a different question from refitting; neither Grad-CAM nor a validated lesion map is reported here.
+
+The raw PNG byte-order check compares spatial variation of decoded unsigned counts with the variation after byte swapping. All 632 extracted images select the swapped array. The metadata file records both variation values and decoded ranges. This check avoids using labels to choose decoding, but it remains a regularity diagnostic and should be corroborated by independent camera-processing validation for quantitative thermometry. No eight-bit quantization, display-palette inversion, or per-image range normalization is applied to the raw descriptor inputs. Standardization uses training-fold statistics.
+
+The excluded raw file is \texttt{IFR/Healthy (FLIR)/healthy1.jpg}. Missing raw data are not imputed; RGB and displayed JPEG controls are refitted on exactly the same retained pair set. Count-based comparisons are thus matched in sample selection. A change in input representation may still change effective content and descriptor behavior. The stored emissivity 0.25 and Planck constants are metadata, not externally validated leaf properties or experimental conditions.
+
+\section{Reproduction and available files}
+The package contains the following inputs and outputs:
+\begin{itemize}
+\item \texttt{results/pairs.csv}, \texttt{predictions.csv}, and \texttt{fold\_metrics.csv}: reference pairing, predictions, and fold metrics.
+\item \texttt{audit\_results/display\_metrics.csv} and \texttt{display\_predictions.csv}: all 18 geometric-input controls and 11,394 held-out decisions.
+\item \texttt{raw\_metrics.csv}, \texttt{raw\_predictions.csv}, and \texttt{raw\_metadata.json}: matched raw comparisons, 3,160 decisions, and decoding metadata.
+\item \texttt{pooled\_metrics.csv}, \texttt{paired\_inference.csv}, and \texttt{blocks.csv}: pooled summaries, paired effects, and acquisition groups.
+\item \texttt{environment.json} and run-specific JSON files: retained versions, settings, seed, and provenance hashes.
+\end{itemize}
+The reference environment is Python 3.12.14, NumPy 2.3.5, SciPy 1.17.0, scikit-learn 1.8.0, Pillow 13.0.0, Matplotlib 3.10.8, and ExifTool 13.64 for extraction. The original CNN execution records PyTorch 2.8.0. Saved predictions allow recomputation of the statistical tables without downloading images or installing PyTorch. Raw extraction requires the original infrared archive and ExifTool; full retraining additionally requires the original preprocessing and model dependencies. Platform variation can affect newly trained neural results even when seeds are fixed.
+
+The presentation script converts retained outputs into the English tables and vector figures. This is distinct from the training and statistical scripts. The package verification checks prediction counts, unique pair sets, group counts, and consistency of the paired comparisons. A permanent public code archive and confirmed author declarations are still required before an actual submission; no archive DOI, funding statement, or coauthor approval is fabricated.
+\end{document}

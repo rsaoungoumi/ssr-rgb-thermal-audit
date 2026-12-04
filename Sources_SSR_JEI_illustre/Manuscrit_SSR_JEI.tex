@@ -1,0 +1,363 @@
+\documentclass[12pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,booktabs,tabularx,graphicx}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[switch]{lineno}
+\usepackage{setspace}
+\setstretch{1.15}
+\setlength{\emergencystretch}{2em}
+\providecommand{\doi}[1]{\href{https://doi.org/#1}{\nolinkurl{#1}}}
+\title{RGB--thermal image fusion in a public maize dataset: an audit of acquisition confounding}
+\author{Rodrigue Saoungoumi Sourpele$^{1,2,*}$, Jonathan Edouard Yougang$^1$,\\Benjamin Garga$^2$, Laurent Bitjoka$^{1,2}$, Ado Adamou Abba Ari$^{3,4,5,6}$}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-1.2em}
+\begin{center}\small
+$^1$IASMA Lab, Faculty of Science, University of Garoua, Cameroon\\
+$^2$LESIA Lab, ENSAI, University of Ngaoundéré, Cameroon\\
+$^3$CREATIVE Lab, Institute of Fine Arts and Innovation, University of Garoua, Cameroon\\
+$^4$LaRI Lab, University of Maroua, Cameroon\\
+$^5$Strategic Research Institute (SRI), Asia Pacific University of Technology and Innovation (APU), Kuala Lumpur, Malaysia\\
+$^6$Université Paris-Saclay, UVSQ, Données et Algorithmes pour une ville intelligente et durable, 78035 Versailles, France\\
+$^*$Correspondence: \href{mailto:rsaoungoumi@univ-garoua.cm}{rsaoungoumi@univ-garoua.cm}\\
+ORCID: \href{https://orcid.org/0000-0003-1037-3401}{0000-0003-1037-3401}
+\end{center}
+\begin{abstract}
+We audited RGB--thermal image fusion in a public maize dataset of 633 timestamp-matched FLIR image pairs labelled as healthy or fall-armyworm-infested. Acquisition date alone perfectly predicted the recorded labels (F1 = 1.000). The sole infested date precluded a date-disjoint evaluation with both classes in training and testing. On five-minute-block folds spanning the three recorded dates, fusion increased mean F1 over RGB alone by 2.5, 5.0, and 8.8 percentage points for a support vector machine (SVM), a random forest, and a compact convolutional neural network, respectively. The fused and thermal-only SVMs each made 25 errors, with fusion producing four fewer false positives and four more false negatives. Refitting the thermal SVM after peripheral and extended masking yielded mean F1 scores of 0.965 and 0.956, compared with 0.963 on the full displayed JPEG. An additional matched comparison used embedded infrared sensor counts recovered from 632 files. Discrimination persisted after the selected spatial controls, while class--date confounding prevented attribution of the fusion gains to damage detection. These results illustrate how acquisition metadata and rendering controls can inform the interpretation of multimodal image benchmarks.
+\end{abstract}
+\noindent\textbf{Keywords:} image fusion, thermal imaging, acquisition confounding, dataset audit, shortcut learning, \emph{Spodoptera frugiperda}.
+\linenumbers
+
+\section{Introduction}
+Combining visible and infrared images can improve prediction while leaving the source of the improvement unclear. The added image may contain complementary scene structure, but it may also expose acquisition conditions, display annotations, or recording-session differences that correlate with the target label. An imaging pipeline must therefore distinguish three questions: whether the inputs predict the recorded labels, which parts of the measurement chain preserve that prediction, and whether the comparison transfers to an independently acquired domain. These questions require different evidence.
+
+This distinction matters in agricultural imaging. Visible images describe tissue appearance, whereas infrared measurements depend on sensor response, surface properties, and environmental conditions. A displayed thermal JPEG further mixes the rendered scene with a palette, scale limits, and graphical annotations. Its grayscale intensity is not a leaf-temperature measurement. Reviews of plant-disease sensing and maize imaging emphasize the relevance of the measurement and acquisition context\citep{mahlein,pfordt}. Thermal-camera work also motivates documenting calibration and spatial alignment\citep{yun}. The presence of two modalities alone does not establish two independently informative biological measurements.
+
+Public datasets make these issues inspectable. Sandhya and colleagues released paired visible and thermal maize images and their augmented variants\citep{dataset,sandhya_data}. A subsequent hybrid fusion study used the same resource\citep{sandhya_fusion}. Their availability enables reproducible examination of input selection, acquisition coverage, and label prediction. We acknowledge this contribution and restrict our findings to the original FLIR subset and the processing choices specified here. We do not infer that another study used the same subset, partitions, or controls.
+
+Our audit asks four retrospective questions. First, does the acquisition schedule support a binary comparison on held-out dates? Second, can the label discrimination be reproduced when candidate display regions are removed or spatial support changes? Third, is information available beyond the displayed JPEG in the embedded sensor stream? Fourth, do fusion gains persist against both unimodal references when decisions are paired and temporal dependence is considered? The controls were motivated by the dataset inspection; they were not preregistered confirmatory tests.
+
+The contributions are: (i) a timestamp and class--date audit of 633 pairs, linked to an explicit support condition for date-independent evaluation; (ii) conservative spatial controls with 90 SVM fits, and a matched 632-pair comparison of rendered and raw infrared inputs with 25 additional fits; and (iii) paired error and pooled-F1 analysis with conditional block-bootstrap uncertainty. No new data were collected in the field, and no deployment claim is made. The study concerns the validity of a particular imaging evaluation, not state-of-the-art recognition accuracy.
+
+\section{Related work and evaluation gap}
+\subsection{Fusion design and the measurement chain}
+Multimodal sensor-fusion reviews distinguish input, representation, and decision fusion and describe the importance of alignment and complementary information\citep{brenner,yang}. Our classical pipeline concatenates fixed descriptors; the compact neural pipeline concatenates learned branch representations before a common classifier. Both are feature-level fusion. This shared terminology does not imply shared processing: the classical descriptors are predetermined, whereas the neural encoders receive gradients from a joint classification loss.
+
+Recent image-synthesis work in the Journal of Electronic Imaging includes global-context fusion by Li et al.~\citep{li2024jei} and multi-scale reparameterization by Tang et al.~\citep{tang2025jei}. Those studies develop fusion representations. Our audit instead evaluates the acquisition and signal evidence needed to interpret a downstream classification comparison.
+
+The public maize resource is particularly useful because it provides original and augmented data\citep{sandhya_data}. The associated hybrid CNN--transformer fusion work establishes that a fusion architecture has already been investigated\citep{sandhya_fusion}. We therefore do not claim architectural novelty. We ask what its original image subset can support as an evaluation resource. An acquisition audit is complementary to an architecture comparison: a more expressive representation cannot supply class--date combinations absent from the data.
+
+\subsection{Agricultural targets and domain coverage}
+Fall armyworm is an established threat in African maize production\citep{goergen}; management decisions involve field scouting and agronomic context\citep{ipm}. Image labels, verified infestation, damage severity, and crop yield are distinct targets. RGB foliar assessment\citep{reveles}, temporal Sentinel-2 analysis\citep{dzurume}, pest-dynamics-based yield prediction\citep{chibuye2025sat}, and an AI--IoT risk-prediction chain\citep{nyakuri} address different units and outputs. Their scores cannot be ranked directly against binary paired-image classification. Variation across maize varieties and growing environments further motivates explicit domain recording\citep{cameroon}.
+
+Plant-image studies have demonstrated the usefulness of learned representations\citep{mohanty}, while PlantDoc and IP102 illustrate the distinction between plant-condition recognition and insect recognition\citep{plantdoc,ip102}. Neither supplies an independent test of the present paired infrared subset. Recent agricultural reviews connect sensing and fusion with the need for robustness and external evaluation\citep{kariyanna2024sat,sarker2026sat,valdiviezo2026}. For our audit, their practical implication is to examine whether the data contain the contrast a proposed external evaluation would require.
+
+\subsection{Structured validation, shortcuts, and interpretation}
+Nearby observations can share background, illumination, individuals, or acquisition procedures. Cross-validation should reflect the relevant dependence structure\citep{roberts}. Shortcut learning describes prediction through features that are useful in the observed distribution but fail when associations change\citep{geirhos}. Leakage and selection bias create additional threats\citep{kapoor,cawley}. Grouping observations and fitting preprocessing only within training folds address some threats; they cannot recover an unobserved domain--class combination.
+
+WILDS makes domain shifts explicit\citep{wilds}, and the expanded Global Wheat Head Detection benchmark illustrates the value of broader acquisition coverage in agricultural imaging\citep{gwhd}. Attribution tools such as Grad-CAM can help investigate model sensitivity\citep{gradcam}, but a heatmap is not evidence that a highlighted region is biologically causal. Our retraining ablations test whether a modified input pipeline remains predictive. They are not fixed-model attribution maps.
+
+Table~\ref{tab:literature} locates the gap. The contribution is a linked check of acquisition support, rendering, raw-signal accessibility, and paired outcomes on one auditable resource. It does not replace calibrated physiological measurements or a multi-site evaluation.
+\begin{table}[htbp]\centering\small
+\caption{Literature synthesis and the unresolved evaluation question addressed by this audit.}\label{tab:literature}
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}XX@{}}\toprule
+Evidence & Established focus & Question addressed here\\\midrule
+Sensor-fusion reviews\citep{brenner,yang} & Fusion levels and multimodal representations. & Which part of the recorded input preserves prediction?\\
+Maize dataset and hybrid fusion\citep{sandhya_data,sandhya_fusion} & Public visible--thermal data and a learned fusion model. & Does original acquisition coverage permit date-independent evaluation?\\
+Thermal-camera analysis\citep{yun} & Calibration and image alignment. & Are displayed intensities distinguishable from embedded raw counts?\\
+Structured validation\citep{roberts} & Splits under temporal and hierarchical dependence. & What remains confounded after five-minute grouping?\\
+Shortcut and leakage analyses\citep{geirhos,kapoor} & Predictive associations and evaluation failure modes. & Can spatial controls distinguish a sufficient predictor from a causal mechanism?\\
+Field-transfer reviews\citep{sarker2026sat,valdiviezo2026} & Robustness, sensing, and external validation. & Which claims are supportable without an independent field dataset?\\\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Data, signal representations, and identifiable contrasts}
+\subsection{Original subset and pairing}
+We use version 1 of the Figshare resource\citep{dataset}, selecting the FLIR folders in \texttt{RGB.zip} and \texttt{IFR.zip}. Smartphone images and separately supplied augmentations are excluded. The archive MD5 hashes are checked. Original EXIF timestamps at one-second resolution define a bijective pairing: each visible timestamp has exactly one infrared match, and directory labels must agree. SHA-256 hashes detect exact file duplicates within a modality. There are 633 shared unique timestamps and no shared image-identifier values between modalities. Timestamp agreement establishes temporal pairing; it does not validate pixel-level registration or prove that no plant appears repeatedly.
+
+Table~\ref{tab:coverage} shows the acquisition structure. The positive directory label occurs only on 8 November 2023; the negative label occurs on 9 and 11 November. Plant and plot identifiers are unavailable in the released manifest. No independent field investigation was performed for this reanalysis. Throughout, a positive or negative decision refers to the dataset label rather than an independently verified diagnosis.
+\begin{table}[htbp]\centering\small
+\caption{Coverage of original pairs and five-minute groups. A block is not an identified plant.}\label{tab:coverage}
+\begin{tabular}{lrrrrrr}\toprule
+Date & Positive & Negative & Blocks & Min. size & Median size & Max. size\\\midrule
+8 Nov. 2023 & 325 & 0 & 13 & 12 & 26 & 39\\
+9 Nov. 2023 & 0 & 163 & 15 & 2 & 11 & 16\\
+11 Nov. 2023 & 0 & 145 & 11 & 8 & 13 & 19\\\midrule
+Total & 325 & 308 & 39 & & &\\\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[htbp]\centering
+\includegraphics[width=.78\linewidth]{figures/flir_pairs.pdf}
+\caption{Original visible and displayed infrared pairs from the public resource\citep{dataset,sandhya_data}. Each row selects the temporal midpoint of a date. The displayed panels show palette scales with image-specific limits, on-screen temperature and emissivity annotations, and framing differences. These examples motivate controls of display regions and spatial support. The baseline classifier uses the infrared JPEG converted to grayscale.}\label{fig:pairs}
+\end{figure}
+
+\subsection{Display rendering and raw sensor counts}
+We distinguish the displayed JPEG $I_T$ from an embedded sensor array $U_T$. A useful measurement description is
+\begin{equation}
+ I_T=\mathcal C\bigl(g_{\theta}(U_T),O\bigr),
+\end{equation}
+where $g_{\theta}$ denotes rendering under display settings and $\mathcal C$ composites graphical overlay $O$ onto the scene. This is a description of possible information pathways, not a fitted physical camera model. Grayscale conversion of $I_T$ preserves some rendered structure and annotations; it does not invert $g_{\theta}$. Raw counts remove the visible palette and overlay but remain dependent on the sensor, scene, and acquisition conditions. Neither representation is automatically a calibrated leaf-temperature field.
+
+The retained images show scale limits, a maximum-temperature display, emissivity settings, a logo, and reticles. We treat these observations as motivations for uniform controls rather than annotate which individual pixels are responsible for prediction. The relationship between camera framing and the label is not measured as physical distance. No distance or symptom mask is inferred as ground truth.
+
+\subsection{Support condition for date-independent evaluation}
+Let $D$ be acquisition date and $Y\in\{0,1\}$ the directory label. In the selected data, $Y=h(D)$ and the empirical conditional entropy satisfies $H(Y\mid D)=0$. Define $S_y=\{d:\exists i,D_i=d,Y_i=y\}$. A necessary condition for a date-disjoint split to contain class $y$ on both sides is $|S_y|\geq2$. Here $|S_1|=1$: reserving the positive date removes all positives from training, while reserving either negative date creates a single-class test.
+
+\noindent\textbf{Proposition 1 (missing within-date contrast).}
+If the observed support contains only $(d,h(d))$, the distributions $P(X\mid D=d,Y\ne h(d))$ are not identified by that support. Consequently, a within-date binary risk requiring these missing combinations is not determined by the observed data alone.
+
+\noindent\emph{Argument.} Keep every observed conditional distribution and observed date--label frequency fixed. Assign any two different image distributions to an unobserved $(d,1-h(d))$ cell. Both completions agree on all observed samples, while they can yield different classification risks on a target distribution assigning mass to that cell. Thus observed predictive performance cannot select between those completions. This elementary support argument states an evaluation limit; it does not assert that the image models explicitly reconstruct the date.
+
+A temporal-block split can still evaluate prediction among recorded sessions. It cannot be interpreted as an estimate of the missing within-date contrast. A perfect date-only control is therefore an acquisition diagnostic rather than an image detector.
+
+\section{Reproducible audit protocol}
+\subsection{Fixed partitions and comparison models}
+Five-fold stratified pair-level splitting and five-fold approximately stratified group splitting are constructed with seed 42. Each group is defined by date, hour, and $\lfloor m/5\rfloor$, where $m$ is the minute within the hour. Both images of a pair stay together. All configurations share the appropriate partitions. Grouped test-fold sizes are 129, 122, 122, 129, and 131. The split reduces immediate temporal sharing; without plant identifiers it cannot exclude all repeated-plant dependence. The date-only baseline estimates the positive fraction for each training date and applies that lookup to its test pairs.
+
+The full-image baseline resizes inputs to $96\times96$ using bilinear interpolation. Visible images retain three channels, whereas rendered infrared images are converted to one grayscale channel. For each channel $X$, fixed descriptors are mean, population standard deviation, minimum, maximum, and mean absolute vertical and horizontal differences. For example,
+\begin{equation}
+ d_v(X)=\frac{1}{(H-1)W}\sum_{a=1}^{H-1}\sum_{b=1}^{W}|X_{a+1,b}-X_{a,b}|.
+\end{equation}
+This gives $z_R\in\mathbb R^{18}$ and $z_T\in\mathbb R^6$; descriptor fusion uses $[z_R;z_T]\in\mathbb R^{24}$. Intensities are divided by 255 in the JPEG pipeline. Standardization is estimated within the training fold. The SVM uses an RBF kernel, $C=2$, and the scale-dependent default kernel width\citep{svm}. The random forest uses 200 trees, at least two samples per leaf, and seed 42\citep{rf}. Neither family is tuned on the reported test folds. Additional training-fold ANOVA and PCA controls are retained in the supplement; their variance-retention rule follows the standard distinction between variance preservation and prediction\citep{pca}.
+
+The compact CNN has two separate encoders for fusion, each with $3\times3$ convolutions of 8, 16, and 24 channels and ReLU activations. The first two blocks use $2\times2$ max-pooling, and the third is followed by global average pooling. Concatenated 24-dimensional representations feed a 16-unit ReLU layer and one logit,
+\begin{equation}
+ a_i=w_2^\top\operatorname{ReLU}(W_1[f_R(X_i^R);f_T(X_i^T)]+b_1)+b_2.
+\end{equation}
+Unimodal controls use one encoder. All CNNs use Adam at $10^{-3}$, binary cross-entropy on logits, ten epochs, batches of at most 32 pairs, a probability threshold of 0.5, and initialization seed $100+k$ for fold $k$. There is no dropout, pretrained backbone, or early-stopping selection. These fixed controls examine fusion behavior across representations; they are not optimized neural baselines. Seeds differing across folds do not constitute repeated training of each fold. Their predictions are retained from the reference execution, not retrained for this retargeting.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figures/jei_protocol.pdf}
+\caption{Executed audit. The 633-pair acquisition and partition manifest anchors all comparisons. Spatial controls retrain SVMs; raw-signal controls restrict every compared input to the same 632 pairs. The uncertainty analysis resamples saved predictions rather than retraining models.}\label{fig:protocol}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=.96\linewidth]{figures/jei_cnn.pdf}
+\caption{Compact two-branch CNN evaluated in this study. Insets show an original timestamp-matched RGB/thermal pair from Fig.~\ref{fig:pairs}. Each encoder uses three $3\times3$ convolutions. The two 24-dimensional outputs are joined before the classification head. The sigmoid score is thresholded at 0.5.}\label{fig:cnn}
+\end{figure}
+
+\subsection{Spatial controls with refitting}
+Masks are specified on original-resolution images, applied identically to all files, and followed by resizing. The peripheral display-region mask is the union of the top $\lfloor0.12H\rfloor$ rows, rows from $\lfloor0.88H\rfloor$ onward, and columns from $\lfloor0.86W\rfloor$ onward. The extended mask additionally removes
+$[\lfloor0.32W\rfloor,\lfloor0.68W\rfloor)\times[\lfloor0.33H\rfloor,\lfloor0.68H\rfloor)$,
+covering the observed central reticles conservatively. Removed pixels are set to zero. The masks also remove scene content and create boundaries; they do not isolate graphical pixels perfectly.
+
+Six variants are compared: full image; peripheral mask; extended mask; central crop $[\lfloor0.20W\rfloor,\lfloor0.80W\rfloor)\times[\lfloor0.15H\rfloor,\lfloor0.85H\rfloor)$; that crop after extended masking; and peripheral regions alone with the complement set to zero. Matching relative geometry is applied to RGB as a spatial control without corresponding thermal annotations. The central crop is not a lesion segmentation and differs from the baseline's supplementary $48\times48$ crop. Each variant is evaluated for RGB, infrared, and descriptor fusion with SVM, totaling 18 configurations and 90 fits on the original grouped assignments. All learned preprocessing is refitted on training data. No test-fold results select a winning mask for deployment.
+
+Importantly, this is a refitting experiment. High masked-input accuracy shows that an alternative pipeline can classify without the removed region. It does not establish that the original unmasked model ignored that region. Likewise, successful peripheral classification does not prove reliance on text, because the retained region also contains scene information. This distinction bounds the interpretation of the spatial controls.
+
+\subsection{Raw-infrared extraction and matched subset}
+APP1 segments are inspected in all 633 infrared JPEGs. ExifTool 13.64 extracts \texttt{RawThermalImage}, emissivity, and stored Planck constants\citep{exiftoolflir}. Raw streams are available in 632 images as $320\times240$ 16-bit PNGs. The file \texttt{IFR/Healthy (FLIR)/healthy1.jpg} has no extracted raw stream and is excluded from every input in the raw comparison. The matched subset contains 325 positive and 307 negative pairs; the original fold assignments are retained.
+
+The ExifTool FLIR documentation warns that PNG sensor values can have reversed byte order. We compare mean absolute horizontal-plus-vertical variation under native and byte-swapped decoding, without labels, and retain the smoother decoding. All 632 images select byte swapping. Native-to-swapped variation ratios range from 256 to 1515; resulting counts range from 11242 to 15210 across images. This label-free regularity check supports decoding, not physical calibration. Counts are resized in floating point, without eight-bit conversion or per-image range normalization, and described using the same six statistics. RGB, displayed infrared, raw infrared, and both corresponding RGB fusions are refitted on the common subset, giving 25 SVM fits.
+
+All extracted files store emissivity 0.25. This setting is not a validated measurement of leaf emissivity. We do not replace it with an assumed value, invert the display palette, or report corrected leaf temperatures. Environmental and calibration information would require independent validation. The purpose is to remove the rendered overlay and palette from the input comparison while retaining an accessible sensor representation.
+
+\subsection{Paired outcomes and conditional uncertainty}
+The positive class is the dataset's infestation label. We report mean fold F1 and ROC AUC, together with pooled out-of-fold confusion counts. Mean F1 weights folds equally; pooled F1 is
+\begin{equation}
+ F1_{\mathrm{pool}}=\frac{2TP}{2TP+FP+FN},\qquad
+ \Delta F1=F1_{\mathrm{pool,fusion}}-F1_{\mathrm{pool,reference}}.
+\end{equation}
+These summaries are not interchangeable for unequal fold compositions. Score-based metrics are computed within folds; we do not pool potentially incomparable SVM margins across fitted models. Precision--recall summaries are retained in the supplement\citep{saito}. A common probability threshold also does not imply common calibration across architectures\citep{guo}.
+
+For each family, fusion and the unimodal reference are joined by pair identifier. Let $b$ count reference errors corrected by fusion, and $c$ count correct reference decisions made incorrect by fusion. Their difference $b-c$ is the reduction in errors, whereas $b+c$ counts changes in correctness. These quantities explain differences hidden by a common total error count.
+
+A paired block bootstrap draws the observed five-minute groups with replacement separately within each date, retaining that date's observed number of groups. Every image and every model prediction in a selected group receives the same multiplicity. With seed 20261201, 10000 replicates give percentile intervals from the 2.5th and 97.5th percentiles. Pairing is preserved between models, and class coverage is retained by date stratification, although image counts and prevalence may vary because group sizes vary.
+
+These intervals condition on the fitted out-of-fold predictions and three observed dates. They assume exchangeable groups within a date, do not refit models, and do not capture new-date, new-site, or repeated-initialization uncertainty. Shared training sets and possible repeated plants can leave additional dependence. Exact image-level McNemar tests and Holm adjustment across six comparisons are supplied only as exploratory diagnostics in the supplement\citep{dietterich1998}. We do not use a naive $t$ test treating five cross-validation folds as independent replications.
+
+\subsection{Algorithms and reproducibility}
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.98\linewidth}
+\small
+\textbf{Algorithm 1. Construct the acquisition and signal audit}\par\smallskip\hrule\smallskip
+\textbf{Input:} original RGB and infrared archives, reference checksums.\par
+\textbf{Output:} matched manifest $M$, partitions $F$, valid raw subset $R$.\par
+\begin{tabbing}
+\quad\=\quad\=\kill
+$M,R\gets\emptyset$\\
+\textbf{for each} archive $a\in\{\mathrm{RGB},\mathrm{IR}\}$ \textbf{do}\\
+\>\textbf{assert} $\operatorname{MD5}(a)=\operatorname{referenceMD5}(a)$\\
+\>$I_a\gets\operatorname{IndexOriginalFLIR}(a,\mathrm{EXIF\ timestamp})$\\
+\>\textbf{assert} unique timestamps and file hashes within $I_a$\\
+\textbf{end for}\\
+\textbf{assert} $\operatorname{keys}(I_{\mathrm{RGB}})=\operatorname{keys}(I_{\mathrm{IR}})$\\
+\textbf{for each} shared timestamp $t$ \textbf{do}\\
+\>$(x_R,y_R),(x_T,y_T)\gets I_{\mathrm{RGB}}[t],I_{\mathrm{IR}}[t]$\\
+\>\textbf{assert} $y_R=y_T$\\
+\>$g\gets(\operatorname{date}(t),\operatorname{hour}(t),\lfloor\operatorname{minute}(t)/5\rfloor)$\\
+\>$M[t]\gets(x_R,x_T,y_R,g)$\\
+\>$u\gets\operatorname{ExtractRaw}(x_T)$\\
+\>\textbf{if} $u$ exists \textbf{then} $R[t]\gets\operatorname{DecodeBySpatialVariation}(u)$\\
+\textbf{end for}\\
+$F\gets\operatorname{FixedFiveFoldPartitions}(M,\mathrm{seed}=42)$\\
+\textbf{assert} disjoint train/test groups in each grouped fold\\
+\textbf{return} $M,F,R$
+\end{tabbing}
+\hrule
+\end{minipage}
+\label{alg:manifest}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.98\linewidth}
+\small
+\textbf{Algorithm 2. Evaluate matched inputs and resample paired predictions}\par\smallskip\hrule\smallskip
+\textbf{Input:} $M,F,R$, model and input configurations $\mathcal C$, $B=10{,}000$.\par
+\textbf{Output:} out-of-fold predictions, paired effects and conditional intervals.\par
+\begin{tabbing}
+\quad\=\quad\=\kill
+$P\gets\emptyset$\\
+\textbf{for each} protocol and fold $(T,V)\in F$ \textbf{do}\\
+\>\textbf{for each} configuration $c\in\mathcal C$ eligible for this protocol \textbf{do}\\
+\>\>$(T_c,V_c)\gets(T,V)$\\
+\>\>\textbf{if} raw comparison \textbf{then} $(T_c,V_c)\gets(T\cap\mathrm{keys}(R),V\cap\mathrm{keys}(R))$\\
+\>\>$(X_T,X_V)\gets\operatorname{BuildInputs}(M,R,c,T_c,V_c)$\\
+\>\>$h\gets\operatorname{FitPipeline}(c,X_T,y[T_c])$\\
+\>\>$P[c,V_c]\gets\operatorname{Predict}(h,X_V)$\\
+\>\textbf{end for}\\
+\textbf{end for}\\
+\textbf{for each} grouped full-JPEG reference/fusion comparison $(r,f)$ \textbf{do}\\
+\>$Q\gets\operatorname{JoinByFoldAndTimestamp}(P[r],P[f])$\\
+\>$(b,c)\gets\operatorname{CorrectedAndIntroduced}(Q)$\\
+\>\textbf{for} $j=1,\ldots,B$ \textbf{do}\\
+\>\>$G_j\gets\operatorname{SampleBlocksWithReplacementWithinDate}(Q)$\\
+\>\>$\delta_j\gets F1_{\mathrm{pool}}(f,G_j)-F1_{\mathrm{pool}}(r,G_j)$\\
+\>\textbf{end for}\\
+\>\textbf{emit} $(b,c,\Delta F1,\operatorname{Quantiles}_{.025,.975}(\delta))$\\
+\textbf{end for}\\
+\textbf{return} $P$ and comparison summaries
+\end{tabbing}
+\hrule
+\end{minipage}
+\label{alg:evaluation}
+\end{figure}
+Here \textsc{BuildInputs} applies the fixed mask or crop before resizing when requested. \textsc{FitPipeline} fits scaling, feature selection and projection where applicable, using training pairs only. Both models in a comparison use the same sampled blocks in each replicate. The resampling procedure uses seed 20261201.
+
+Algorithms 1 and 2 specify the data preparation and evaluation steps. After image decoding, hash indexing and timestamp pairing require expected $O(n)$ time and $O(n)$ index storage; sorting filenames for deterministic traversal requires $O(n\log n)$. Fixed descriptors require $O(nHWc)$ operations for $c$ channels. Blockwise confusion-count aggregation permits each bootstrap replicate to combine $G$ group summaries rather than rescan all pixels; the statistical resampling costs $O(BGM)$ for $B$ replicates and $M$ models. These are bookkeeping and feature-extraction bounds, not claims about SVM training complexity.
+
+\section{Results}
+\subsection{Acquisition support precedes accuracy}
+The audit confirms 633 unique temporally matched pairs and no exact duplicate file hashes within either modality. The three acquisition dates comprise 13, 15, and 11 five-minute groups. Groups range from 2 to 39 images, and their median sizes differ between dates (Table~\ref{tab:coverage}). A perfect date-only predictor follows directly from the empirical class--date mapping and is recovered in both evaluated splitting protocols. Grouping does not change that mapping.
+
+This finding does not invalidate the ability to predict the recorded labels. It changes the estimand: the tests compare new blocks from recorded date-specific class distributions, rather than healthy and damaged plants under a fixed acquisition date. The number of independent plants remains unknown. This acquisition result therefore governs the interpretation of every numerical result below.
+
+\subsection{Full-image label prediction and paired error trade-offs}
+Table~\ref{tab:baseline} separates mean-fold and pooled summaries. The infrared SVM reaches mean F1 0.963, while descriptor fusion reaches 0.961 and has the largest mean AUC among the displayed-input baselines, 0.994. Relative to RGB, mean-F1 increases are approximately 0.025 for SVM, 0.050 for RF, and 0.088 for the compact CNN. Relative to infrared alone, fusion is slightly worse for SVM and RF and better for CNN. These are within-protocol comparisons, not evidence of a generally preferable sensor configuration.
+\begin{table}[htbp]\centering\small
+\caption{Grouped full-JPEG evaluation on 633 pairs. Mean F1 and AUC average the five folds. The interval is the conditional paired-block bootstrap marginal interval for pooled F1. FP and FN are pooled counts.}\label{tab:baseline}
+\input{tables/baseline.tex}
+\end{table}
+The two SVM infrared/fusion models each make 25 errors, but their compositions differ. Infrared yields 16 FP and 9 FN; fusion yields 12 FP and 13 FN. Fusion corrects 14 infrared errors and introduces 14 others. Equal total errors thus conceal 28 changes in correctness, and F1 differs slightly because the number of true positives changes. The RF fusion corrects three infrared errors but introduces six. These comparisons explain why RGB-only gains cannot establish that both inputs are needed.
+
+For CNN, fusion reduces FN from 55 to 26 relative to infrared, while FP changes from 97 to 95. Relative to RGB, the gain at threshold 0.5 coexists with a lower mean AUC: 0.872 for fusion versus 0.929 for RGB. A better binary operating point is not the same as a better ranking across thresholds. The compact architectures and single initialization per fold limit how broadly this result can be interpreted.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figures/fold_profiles.pdf}
+\caption{F1 and ROC AUC across the five grouped folds for each full-image model and input. Small circles show fold values and diamonds show arithmetic means. Fold points describe observed variation under shared acquisition dates.}\label{fig:foldprofiles}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figures/date_error_profiles.pdf}
+\caption{Errors by acquisition date and input, from grouped out-of-fold predictions. Bar lengths use the date-specific denominator and labels give error counts. The positive date contributes false negatives and the two negative dates contribute false positives.}\label{fig:dateerrors}
+\end{figure}
+Figure~\ref{fig:foldprofiles} shows that the compact CNN's higher mean F1 with fusion relative to RGB (0.832 versus 0.744) coexists with lower mean ROC AUC (0.872 versus 0.929). At the chosen threshold, fusion reduces the CNN's RGB false-positive count from 162 to 95 and its false-negative count from 32 to 26. The date breakdown (Fig.~\ref{fig:dateerrors}) shows a further distinction: switching from thermal-only CNN to fusion lowers false positives on 9 November from 65 to 55 but raises them on 11 November from 32 to 40. The pooled difference of two false positives therefore conceals opposite changes on the two healthy dates.
+
+\subsection{Prediction persists after conservative spatial masking}
+Table~\ref{tab:masks} gives all 18 SVM configurations, avoiding selection of only favorable ablations. Recomputed full-image values recover the reference scores to three decimals. Peripheral masking gives mean F1 0.952 for RGB, 0.965 for infrared, and 0.971 for fusion. Extended masking gives 0.923, 0.956, and 0.968. The unmasked central crop reaches 0.989 for infrared, with seven errors. The high score is not evidence that the crop isolates lesions: it preserves central scene and framing information and is evaluated within the same acquisition support.
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{audit_results/jei_masks.pdf}
+\caption{Conservative geometric controls on one infrared JPEG per date, selected in deterministic pairing-manifest order. Columns show the full grayscale rendering, peripheral masking, extended masking, and peripheral regions alone. The removed regions include scene pixels as well as candidate display elements.}\label{fig:masks}
+\end{figure}
+\begin{table}[htbp]\centering\small
+\caption{All refitted SVM input controls; entries are mean grouped-fold F1. Spatial transforms are fixed on original-resolution images.}\label{tab:masks}
+\input{tables/masks.tex}
+\end{table}
+Peripheral-only images reach 0.869 for infrared and 0.895 for fusion, but also 0.855 for RGB without the corresponding thermal display. These controls show that peripheral regions are sufficient for considerable within-dataset prediction; they do not attribute that prediction exclusively to text. Conversely, high refitted masked-input scores show that substantial discrimination survives removal of the selected regions. They neither establish the original model's attention nor eliminate the remaining acquisition, background, and framing explanations.
+
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{figures/spatial_profiles.pdf}
+\caption{Grouped mean F1 across all refitted SVM spatial controls. The horizontal axis is restricted to 0.82--1.00 to reveal the differences among variants. These are descriptive scores for the same acquisition dates.}\label{fig:spatialprofiles}
+\end{figure}
+The spatial profiles in Fig.~\ref{fig:spatialprofiles} show that the direction of change depends on the representation and the selected mask. Relative to the full JPEG, extended masking lowers thermal mean F1 by 0.007 and raises fused mean F1 by 0.007 after rounding. The central crop gives the highest thermal SVM score in this series. It preserves both foliage and acquisition-specific scene features.
+
+\subsection{Embedded raw counts provide a distinct predictive input}
+Table~\ref{tab:raw} compares all entries on the same 632-pair subset. Raw infrared alone reaches mean F1 0.934 with 42 errors, versus 0.963 and 25 errors for displayed infrared. RGB--raw fusion reaches 0.959 with 27 errors, versus 0.961 and 25 for RGB--JPEG fusion. RGB alone produces 40 errors. Thus raw sensor information supports a useful label-prediction control beyond the displayed graphical content, and its combination with RGB remains competitive within this subset.
+\begin{table}[htbp]\centering\small
+\caption{Matched raw-signal comparison on 632 pairs: 325 positive and 307 negative. Counts are not calibrated temperatures. Every row uses the same retained pairs and original fold assignments.}\label{tab:raw}
+\input{tables/raw.tex}
+\end{table}
+The difference between displayed and raw inputs cannot be interpreted as an isolated overlay effect. The inputs differ in rendering, intensity representation, and potentially the spatial content of the stored infrared view. The representation-specific preprocessing also changes the fixed descriptors. Removing a palette and text therefore narrows the set of possible explanations without uniquely identifying a biological mechanism.
+
+\subsection{Fusion gains depend on the reference and dependence model}
+Table~\ref{tab:paired} and Fig.~\ref{fig:intervals} summarize the same paired predictions with pooled rather than mean-fold F1. Fusion gains over RGB are 0.024 for SVM, 0.047 for RF, and 0.080 for CNN. The first two conditional intervals remain above zero. The CNN--RGB interval, $[-0.004,0.179]$, includes zero and is substantially wider. Against infrared, the SVM and RF intervals include zero, while CNN fusion has a pooled-F1 difference of 0.051 and interval $[0.017,0.093]$.
+\begin{table}[htbp]\centering\small
+\caption{Fusion minus the corresponding reference on the original JPEGs. Corrected and introduced are changes in correctness. Intervals are conditional on fixed predictions and observed dates.}\label{tab:paired}
+\input{tables/paired.tex}
+\end{table}
+\begin{figure}[htbp]\centering
+\includegraphics[width=.96\linewidth]{audit_results/jei_intervals.pdf}
+\caption{Paired pooled-F1 differences and conditional percentile block-bootstrap intervals. A difference of 0.01 is one F1 percentage point. The diagram does not represent external-domain or repeated-training uncertainty.}\label{fig:intervals}
+\end{figure}
+A strong image-level McNemar result need not imply a positive block-bootstrap F1 interval. In the CNN--RGB comparison, the image-level test has a small nominal $p$ value, but the group interval crosses zero. The summaries concern different quantities (error rate versus F1) and different dependence assumptions. The supplement reports the exploratory tests in full; the main interpretation rests on effect sizes, pairing, and the declared uncertainty target.
+
+\section{Discussion}
+\subsection{What the audit adds beyond another fusion benchmark}
+The linked controls separate several levels of evidence that a single accuracy table conflates. First, the original metadata establish a complete class--date association. Second, refitted spatial restrictions show which alternative input pipelines preserve discrimination. Third, embedded raw extraction establishes that most files contain more than a displayed color image. Fourth, paired outcomes reveal whether an apparent fusion benefit remains against the stronger unimodal reference and how errors change.
+
+The strongest acquisition conclusion is exact for the released subset: the missing within-date binary contrast cannot be created by grouping, masking, or increasing model capacity. The strongest rendering conclusion is narrower: high predictive scores can be obtained after conservative removal of candidate display regions. It is not correct to conclude from this refitting experiment that the original models never used overlays. Nor is it correct to conclude from peripheral-only scores that all prediction is an artifact. Both shortcuts and scene-specific information remain plausible.
+
+The raw comparison strengthens the measurement audit. It supplies an explicit alternative to the grayscale display and avoids treating burned-in temperature text as calibrated temperature. Yet successful raw classification is still compatible with date-specific scene, acquisition, or environmental effects. Restoring a quantitative leaf-temperature interpretation would require more than changing an emissivity setting: calibration and measurement conditions would need independent justification.
+
+\subsection{Reading the changes in error profile}
+The CNN results illustrate why a threshold-dependent metric and a ranking metric answer different questions. The positive class contributes 325 of 633 pairs. At the fixed threshold, RGB CNN specificity is $146/308=0.474$ and rises to $213/308=0.692$ with fusion. The lower AUC with fusion indicates weaker average ranking across thresholds in these folds. Taken together, these results support a comparison at the evaluated operating point and motivate reporting both metrics.
+
+The date-specific error profiles add a separate qualification. Both healthy dates have the same recorded class, yet the false-positive changes after fusion have opposite signs relative to the thermal CNN. Acquisition conditions and composition may explain this variation, but the archive does not isolate either explanation. Reporting errors by date makes this sensitivity visible and shows why a pooled operating point should be validated on independently acquired sessions before field use.
+
+\subsection{Published fusion results are context, not a common test}
+The hybrid fusion study on this resource reports high performance\citep{sandhya_fusion}; our experiments use a restricted original subset, fixed descriptors, compact neural controls, and different partitions. The studies therefore cannot be ranked directly. A difference between their scores would combine architecture, sample selection, preprocessing, split, and metric definitions. Reproducing both pipelines on identical retained pairs and fixed folds would be required for an algorithmic superiority claim.
+
+Within this audit, the empirical result is informative without such a claim. SVM and RF fusion improve over RGB but do not clearly improve over infrared alone. CNN fusion changes the error balance and yields a positive point estimate against both unimodal controls, but uncertainty is wide against RGB and the architecture is not an optimized pretrained baseline. This model dependence supports reporting both unimodal references. It also cautions against interpreting an RGB-only comparison as evidence of cross-modal complementarity.
+
+\subsection{A hierarchy of supportable claims}
+Table~\ref{tab:claims} translates the audit into decisions for dataset reuse. The distinction is about the evidence supplied by the imaging design, not about whether a high score is desirable. A dataset may be suitable for testing a reproducible pipeline while remaining unsuitable for estimating a particular biological or operational effect. Publishing its limitations alongside its recoverable inputs helps future users choose an appropriate task.
+\begin{table}[htbp]\centering\small
+\caption{Evidence hierarchy for reuse of this specific released subset.}\label{tab:claims}
+\begin{tabularx}{\linewidth}{@{}p{.25\linewidth}XX@{}}\toprule
+Claim & Available evidence & Interpretation\\\midrule
+Recorded-label prediction & Fixed-fold held-out predictions and confusion counts. & Supported within the recorded acquisition distributions.\\
+Prediction without selected display regions & Refitted geometric-mask controls. & Supported for modified pipelines; not original-model attribution.\\
+Prediction from embedded sensor values & Matched raw-extraction experiment. & Supported for decoded counts; not calibrated leaf temperature.\\
+Independent-date biological detection & Both classes within acquisition domains and an independent test. & Not established by this subset.\\
+Field utility or early warning & Prospective verification, operational thresholds, and external data. & Not evaluated in this study.\\\bottomrule
+\end{tabularx}
+\end{table}
+
+The same sequence can guide audits of other multimodal datasets: inspect joint label--domain support before ranking methods; distinguish measured, rendered, and annotated representations; change spatial support with explicit controls; preserve matched observations; and state the uncertainty target. The present results establish one case study of that sequence, not a multi-dataset validation of its effectiveness or a universal threshold for dataset quality.
+
+\subsection{Limitations and feasible follow-up}
+There are only three dates, and all positive examples belong to one. The 39 time groups do not identify plants, so dependence can extend across groups. The timestamp rule does not guarantee registered pixels or a unique plant per observation. Directory labels have not been independently re-adjudicated, and no lesion or framing-distance annotation is treated as ground truth.
+
+The spatial masks are conservative and include non-overlay scene pixels. Their zero fill, boundaries, resizing, and refitting alter the feature pipeline. One mask family and one SVM configuration cannot characterize all display sensitivity. The raw-byte-order diagnostic uses image regularity rather than independent sensor calibration. The raw subset excludes one negative pair and is not a temperature-validation dataset. We do not fit an inverse radiometric model or correct the stored emissivity.
+
+The CNN uses one initialization per fold, no pretrained comparator, and only ten epochs. Its role is a fixed representation-level control; the findings do not rank modern neural fusion methods. Block intervals condition on already trained predictors and may understate broader uncertainty. Image-level exact tests remain sensitive to dependence even after multiplicity correction.
+
+A feasible computational extension would repeat fixed-fold pretrained baselines and annotate spatial regions independently; neither would resolve missing class--date support. A future acquisition study would need both labels in every session, persistent plant identifiers, comparable framing, verified reference labels, and documented radiometry. Independent sites or seasons should then be reserved before model selection. That proposed study is distinct from the experiments reported here and has not been performed.
+
+\section{Conclusion}
+Auditing 633 visible--infrared maize pairs reveals that strong recorded-label prediction and an identifiable biological comparison are different outcomes. Class and date coincide completely, making a date-independent binary contrast unavailable in this subset. Conservative spatial controls retain high SVM performance, and embedded 16-bit sensor arrays are recovered from 632 images. These results show that neither graphical overlays alone nor their removal provides a complete account of the predictive signal.
+
+The paired comparison further shows that fusion gains depend on the unimodal reference, representation, operating point, and uncertainty target. The compact CNN's pooled-F1 improvement over RGB is positive in point estimate but its conditional block interval includes zero. SVM fusion and infrared alone have equal error totals with different error compositions. These paired results document how acquisition, rendering, and operating points affect the interpretation of fusion on this collection. It preserves the public resource's value for method checking while identifying the additional evidence required before interpreting its scores as field-valid pest detection.
+
+\section*{Code and data availability}
+Original archives are available from Figshare, version 1\citep{dataset}. The accompanying reproducibility package contains selection and checksum scripts, the pairing manifest, reference predictions, extraction metadata, complete CSV outputs, and the analysis code. The original images must be downloaded separately. The package records the reference Python environment and ExifTool version. The code and experimental outputs are provided as accompanying materials for review. Supplementary Material provides additional numerical checks and interpretation details.
+
+\section*{Use of generative tools}
+Generative AI tools assisted language editing, translation, and preparation of analysis scripts. They are not scientific sources and are not listed as authors. Numerical outputs and implementation details are supplied for verification. 
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}
